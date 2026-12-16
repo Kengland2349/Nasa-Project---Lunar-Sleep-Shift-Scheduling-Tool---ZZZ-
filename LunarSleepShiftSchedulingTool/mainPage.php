@@ -24,6 +24,10 @@
             $_SESSION['page'] = 'missed_event_form';
             refresh();
         }
+        else if ($formType === 'access_scheduling_tool') {
+            $_SESSION['page'] = 'scheduling_tool';
+            refresh();
+        }
     }
 ?>
 
@@ -44,6 +48,18 @@
 </nav>
 
 <table>
+	<tr>
+	<td>
+	<!-- button | scheduling tool -->
+    <form action="" method="POST" class="sheduling-tool-button-form">
+    	<input type="hidden" name="form_type" value="access_scheduling_tool">
+        <a href="#" class="pseudo-button" role="button" onclick="this.closest('form').submit(); return false;">
+        	Scheduling tool
+        </a>
+    </form>
+    </td>
+	</tr>
+	
 	<tr> 
 	<td>
         <!-- button | morning -->
@@ -54,6 +70,7 @@
         </a>
     </form>
     </td>
+    
 	<td>
 	<!-- button | before_sleep -->
     <form action="" method="POST" class="before_sleep-question-button-form">
@@ -92,7 +109,8 @@
         </a>
     </form>
 	</td> 
-	</tr>
+	
+	
 	<tr> <td>
 		<?php 
 		include 'logout.php';

@@ -52,6 +52,9 @@
             else if ($_SESSION['page'] == 'missed_event_form') {
                 include 'MissedEvents.php';
             }
+            else if ($_SESSION['page'] == 'scheduling_tool') {
+                include 'ScheduleTool.php';
+            }
             
         }
         else {
@@ -70,10 +73,33 @@
 
 
 <script>
+	/*
     function test() {
         console.log("testing scripts and functions");
     }
     
     setInterval(test, 5000);
+    */
+</script>
+
+<script>
+    // Save the current scroll position before leaving the page
+    window.addEventListener('beforeunload', function () {
+        sessionStorage.setItem('scrollPosition', window.scrollY);
+    });
+
+    // Restore the scroll position after the page loads
+    window.addEventListener('load', function () {
+
+        const scrollPosition = sessionStorage.getItem('scrollPosition');
+
+        if (scrollPosition !== null) {
+
+            window.scrollTo(0, parseInt(scrollPosition));
+
+            sessionStorage.removeItem('scrollPosition');
+        }
+
+    });
 </script>
     
