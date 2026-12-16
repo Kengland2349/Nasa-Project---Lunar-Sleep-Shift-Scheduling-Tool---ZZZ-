@@ -90,14 +90,14 @@ ENGINE=InnoDB;
 
 CREATE TABLE biometric_profiles ( 
 
-user_id INT NOT NULL UNIQUE, 
+user_id INT PRIMARY KEY, 
 
 age TINYINT NOT NULL CHECK (age BETWEEN 10 AND 120), 
 gender ENUM('Male', 'Female') NOT NULL, 
 height_in DECIMAL(5,2) NOT NULL CHECK (height_in > 36 AND height_in < 144), 
 weight_lbs DECIMAL(5,2) NOT NULL CHECK (weight_lbs > 50 AND weight_lbs < 1000), 
 
-UNIQUE KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 )
 ENGINE=InnoDB; 
 
@@ -118,12 +118,12 @@ FOREIGN KEY(user_id) REFERENCES users(user_id) ON DELETE CASCADE
 
 CREATE TABLE missed_events(
 
-event_id INT NOT NULL UNIQUE,
+event_id INT NOT NULL PRIMARY KEY,
 arrival_time DATETIME,
 
 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
-UNIQUE KEY(event_id) REFERENCES schedule_events(event_id) ON DELETE CASCADE
+FOREIGN KEY(event_id) REFERENCES schedule_events(event_id) ON DELETE CASCADE
 );
 
 -- Audit tables
@@ -211,31 +211,41 @@ DELIMITER //
 
 CREATE PROCEDURE login(user_name varchar(255))
 BEGIN
-	-- Error trapping for existence of user_name
+	IF(user_name NOT EXISTS (SELECT user_name FROM users)) THEN
+		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'User does not exist';
+	END IF;
 	SELECT user_id, secured_password
-    FROM users
-    WHERE users.user_name = user_name;
+	FROM users
+	WHERE users.user_name = user_name;
+	
 END//
 
 CREATE PROCEDURE register(user_name varchar(255), hashed_password varchar(255))
 BEGIN
-	-- Error trapping for existence of user_name
+	IF(user_name EXISTS (SELECT user_name FROM users)) THEN
+		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Name already exists';
+	END IF;
 	INSERT INTO users(user_name, secured_password)
     VALUES(user_name, hashed_password);
+
 END//
 
 -- Schedule-Events
 
 CREATE PROCEDURE new_event(user_id int, event_name varchar(255), start_time time, end_time time, event_date DATE, instance_type enum('Single','Routine'), routine_frequency enum('Daily','Weekly','Monthly'))
 BEGIN
-	-- Error trapping for existence of user_id, event_name, and event_date
+	IF(user_id NOT EXISTS (SELECT user_id FROM users)) THEN
+		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'User does not exist';
+	END IF;
 	INSERT INTO schedule_events(user_id, event_name, start_time, end_time, event_date, instance_type, routine_frequency)
     VALUES(user_id, event_name, start_time, end_time, event_date, instance_type, routine_frequency);
 END//
 
 CREATE PROCEDURE update_event(event_id int, event_name varchar(255), start_time time, end_time time, event_date DATE, instance_type enum('Single','Routine'), routine_frequency enum('Daily','Weekly','Monthly'))
 BEGIN
-	-- Error trapping for existence of event_id
+	IF(event_id NOT EXISTS (SELECT event_id FROM schedule_events)) THEN
+		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Event does not exist';
+	END IF;
 	UPDATE schedule_events
     SET schedule_events.event_name = event_name, schedule_events.start_time = start_time, schedule_events.end_time = end_time, schedule_events.event_date = event_date, schedule_events.instance_type = instance_type, schedule_events.routine_frequency = routine_frequency
     WHERE schedule_events.event_id = event_id;
@@ -243,7 +253,9 @@ END//
 
 CREATE PROCEDURE delete_event(event_id int)
 BEGIN
-	-- Error trapping for existence of event_id
+	IF(event_id NOT EXISTS (SELECT event_id FROM schedule_events)) THEN
+		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Event does not exist';
+	END IF;
 	DELETE FROM schedule_events
     WHERE schedule_events.event_id = event_id;
 END//
@@ -258,18 +270,31 @@ BEGIN
 	-- also get if event missed
 END//
 
+CREATE PROCEDURE get_events_by_date(user_id int, event_date DATE)
+BEGIN
+	-- Add error trapping for user date not found
+	SELECT event_id, event_name, start_time, end_time, instance_type, routine_frequency
+	FROM schedule_events
+	WHERE schedule_events.user_id = user_id AND schedule_events.event_date = event_date;
+	-- also get if event missed
+END//
+
 -- Missed Events
 
 CREATE PROCEDURE new_missed_event(event_id INT, arrival_time DATETIME)
 BEGIN
-	-- Error trapping for existence of event_id
+	IF(event_id NOT EXISTS (SELECT event_id FROM schedule_events)) THEN
+		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Event does not exist';
+	END IF;
 	INSERT INTO missed_events(event_id, arrival_time)
     VALUES(event_id, arrival_time);
 END//
 
 CREATE PROCEDURE update_missed_event(event_id INT, arrival_time DATETIME)
 BEGIN
-	-- Error trapping for existence of event_id
+	IF(event_id NOT EXISTS (SELECT event_id FROM missed_events)) THEN
+		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Event does not exist';
+	END IF;
 	UPDATE missed_events
     SET missed_events.arrival_time = arrival_time
     WHERE missed_events.event_id = event_id;
@@ -277,7 +302,9 @@ END//
 
 CREATE PROCEDURE get_missed_event(event_id INT)
 BEGIN
-	-- Error trapping for existence of event_id
+	IF(event_id NOT EXISTS (SELECT event_id FROM missed_events)) THEN
+		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Event does not exist';
+	END IF;
 	SELECT arrival_time
     FROM missed_events
     WHERE missed_events.event_id = event_id;
@@ -305,6 +332,15 @@ CREATE PROCEDURE get_daily_sleep_log(log_id INT, user_id INT, log_date DATE)
 BEGIN
 	-- Error trapping for existence of log_id, user_id, log_date
 	IF(log_id IS NULL) THEN
+		IF(user_id IS NULL OR log_date IS NULL) THEN
+			SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Log ID or User ID and Log Date must be provided.';
+		END IF;
+		IF(user_id NOT EXISTS (SELECT user_id FROM users)) THEN
+			SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'User does not exist.';
+		END IF;
+		IF(log_date NOT EXISTS (SELECT log_date FROM daily_sleep_logs WHERE user_id = user_id)) THEN
+			SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Log date does not exist for this user.';
+		END IF;
 		SELECT log_id, bed_time, wake_time, latency_mins, awakenings_count, awakening_latency_mins, rating_1_10
 		FROM daily_sleep_logs
 		WHERE daily_sleep_logs.user_id = user_id AND daily_sleep_logs.log_date = log_date;
@@ -334,7 +370,9 @@ END//
 
 CREATE PROCEDURE get_pre_sleep_behavior(log_id INT)
 BEGIN
-	-- Error trapping for existence of log_id
+	IF(log_id NOT EXISTS (SELECT log_id FROM pre_sleep_behaviors)) THEN
+		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Log does not exist.';
+	END IF;
 	SELECT behavior_id, fatigue_score, alertness_score, caffeine_time, caffeine_mg, melatonin_mg, last_meal_hrs, last_meal_size, exercise_mins, exercise_intensity
     FROM pre_sleep_behaviors
     WHERE pre_sleep_behaviors.log_id = log_id;
@@ -364,6 +402,34 @@ BEGIN
     FROM biometric_profiles
     WHERE biometric_profiles.user_id = user_id;
 END//
+
+-- Algorithm
+
+CREATE PROCEDURE get_sleep_quality_score(log_id INT)
+BEGIN
+END//
+
+CREATE PROCEDURE get_sleep_hours(log_id INT)
+BEGIN
+END//
+
+CREATE PROCEDURE get_caffeine_intake(log_id INT)
+BEGIN
+END//
+
+CREATE PROCEDURE get_physical_activity(log_id INT)
+BEGIN
+END//
+
+CREATE PROCEDURE get_stress_level(log_id INT)
+BEGIN
+END//
+
+CREATE PROCEDURE get_BMI(user_id INT)
+BEGIN
+END//
+
+
 
 -- Triggers
 
