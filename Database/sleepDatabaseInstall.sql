@@ -72,8 +72,7 @@ ENGINE=InnoDB;
 
 
 CREATE TABLE pre_sleep_behaviors ( 
-behavior_id INT AUTO_INCREMENT PRIMARY KEY,
-log_id INT NOT NULL,
+log_id INT NOT NULL PRIMARY KEY,
 fatigue_score TINYINT CHECK (fatigue_score BETWEEN 0 AND 10),
 alertness_score TINYINT CHECK (alertness_score BETWEEN 0 AND 10),
 caffeine_mg DECIMAL(6,2) DEFAULT 0,
@@ -98,6 +97,7 @@ height_in DECIMAL(5,2) NOT NULL CHECK (height_in > 36 AND height_in < 144),
 weight_lbs DECIMAL(5,2) NOT NULL CHECK (weight_lbs > 50 AND weight_lbs < 1000), 
 
 FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 )
 ENGINE=InnoDB; 
 
@@ -108,16 +108,18 @@ event_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
 user_id INT NOT NULL,
 event_name VARCHAR(255) NOT NULL,
 start_time TIME NOT NULL,
-end_time TIME NOT NULL,
+end_time TIME NOT NULL CHECK(end_time >= start_time),
 event_date DATE NOT NULL,
 instance_type ENUM('Single', 'Routine') NOT NULL,
 routine_frequency ENUM('Daily', 'Weekly', 'Monthly') DEFAULT NULL,
 
+CONSTRAINT i
 FOREIGN KEY(user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
 
 CREATE TABLE missed_events(
 
+event_id INT NOT NULL PRIMARY KEY,
 event_id INT NOT NULL PRIMARY KEY,
 arrival_time DATETIME,
 
@@ -132,7 +134,7 @@ CREATE TABLE pre_sleep_behaviors_audit (
 
 pre_sleep_audit_id INT AUTO_INCREMENT PRIMARY KEY,
 pre_sleep_audit_type ENUM("Insert", "Update", "Delete") NOT NULL,
-behavior_id INT NOT NULL,
+log_id INT NOT NULL,
 
 old_fatigue_score TINYINT DEFAULT NULL,
 new_fatigue_score TINYINT DEFAULT NULL,
