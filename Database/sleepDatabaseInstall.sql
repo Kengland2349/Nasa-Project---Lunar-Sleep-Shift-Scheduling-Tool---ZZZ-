@@ -44,18 +44,20 @@ USE sleepyNASA;
 
 
 CREATE TABLE users(
- user_id int NOT NULL AUTO_INCREMENT,
+ user_id int AUTO_INCREMENT PRIMARY KEY,
  user_name varchar(255) UNIQUE NOT NULL,
- secured_password varchar(64) NOT NULL,
- 
- PRIMARY KEY(user_id)
-);
-CREATE INDEX idx_user_user_name ON users(user_name);
+ secured_password varchar(64) NOT NULL
+
+)
+ENGINE=InnoDB;
+CREATE INDEX idx_user_name ON users(user_name);
 
 
 CREATE TABLE daily_sleep_logs ( 
+
 log_id INT AUTO_INCREMENT PRIMARY KEY, 
 user_id INT NOT NULL, 
+
 log_date DATE NOT NULL,
 bed_time TIME NOT NULL, 
 wake_time TIME NOT NULL,
@@ -65,14 +67,16 @@ awakening_latency_mins SMALLINT DEFAULT 0,
 rating_1_10 TINYINT CHECK (rating_1_10 BETWEEN 1 AND 10), 
 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
-FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE, 
+FOREIGN KEY fk_user_id(user_id) REFERENCES users(user_id) ON DELETE CASCADE, 
 UNIQUE KEY uq_user_date (user_id, log_date) 
 ) 
 ENGINE=InnoDB;
 
 
 CREATE TABLE pre_sleep_behaviors ( 
-log_id INT NOT NULL PRIMARY KEY,
+
+log_id INT PRIMARY KEY,
+
 fatigue_score TINYINT CHECK (fatigue_score BETWEEN 0 AND 10),
 alertness_score TINYINT CHECK (alertness_score BETWEEN 0 AND 10),
 caffeine_mg DECIMAL(6,2) DEFAULT 0,
@@ -97,33 +101,32 @@ height_in DECIMAL(5,2) NOT NULL CHECK (height_in > 36 AND height_in < 144),
 weight_lbs DECIMAL(5,2) NOT NULL CHECK (weight_lbs > 50 AND weight_lbs < 1000), 
 
 FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
-FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 )
 ENGINE=InnoDB; 
 
 
 CREATE TABLE schedule_events(
 
-event_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+event_id INT AUTO_INCREMENT PRIMARY KEY,
 user_id INT NOT NULL,
+
 event_name VARCHAR(255) NOT NULL,
 start_time TIME NOT NULL,
-end_time TIME NOT NULL CHECK(end_time >= start_time),
+end_time TIME NOT NULL,
 event_date DATE NOT NULL,
 instance_type ENUM('Single', 'Routine') NOT NULL,
 routine_frequency ENUM('Daily', 'Weekly', 'Monthly') DEFAULT NULL,
 
-CONSTRAINT i
 FOREIGN KEY(user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
 
 CREATE TABLE missed_events(
 
-event_id INT NOT NULL PRIMARY KEY,
-event_id INT NOT NULL PRIMARY KEY,
+event_id INT PRIMARY KEY,
 arrival_time DATETIME,
 
 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
 
 FOREIGN KEY(event_id) REFERENCES schedule_events(event_id) ON DELETE CASCADE
 );
@@ -135,6 +138,9 @@ CREATE TABLE pre_sleep_behaviors_audit (
 pre_sleep_audit_id INT AUTO_INCREMENT PRIMARY KEY,
 pre_sleep_audit_type ENUM("Insert", "Update", "Delete") NOT NULL,
 log_id INT NOT NULL,
+
+user_id INT NOT NULL,
+log_date DATE NOT NULL,
 
 old_fatigue_score TINYINT DEFAULT NULL,
 new_fatigue_score TINYINT DEFAULT NULL,
@@ -165,7 +171,10 @@ CREATE TABLE daily_sleep_logs_audit (
 log_audit_id INT AUTO_INCREMENT PRIMARY KEY,
 log_audit_type ENUM("Insert", "Update", "Delete") NOT NULL,
 log_id INT, 
-log_date DATE NOT NULL UNIQUE,
+
+user_id INT NOT NULL,
+log_date DATE NOT NULL,
+
 old_bed_time TIME DEFAULT NULL, 
 new_bed_time TIME DEFAULT NULL,
 old_wake_time TIME DEFAULT NULL,
@@ -174,6 +183,8 @@ old_latency_mins SMALLINT DEFAULT NULL,
 new_latency_mins SMALLINT DEFAULT NULL, 
 old_awakenings_count TINYINT DEFAULT NULL, 
 new_awakenings_count TINYINT DEFAULT NULL, 
+old_awakening_latency_mins SMALLINT DEFAULT NULL, 
+new_awakening_latency_mins SMALLINT DEFAULT NULL,
 old_rating_1_10 TINYINT DEFAULT NULL,
 new_rating_1_10 TINYINT DEFAULT NULL, 
 
@@ -186,6 +197,8 @@ CREATE TABLE schedule_events_audit(
 audit_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
 audit_type varchar(8) NOT NULL,
 event_id INT NOT NULL,
+
+user_id INT NOT NULL,
 
 new_event_name varchar(255) DEFAULT NULL,
 old_event_name varchar(255) DEFAULT NULL,
@@ -213,41 +226,31 @@ DELIMITER //
 
 CREATE PROCEDURE login(user_name varchar(255))
 BEGIN
-	IF(user_name NOT EXISTS (SELECT user_name FROM users)) THEN
-		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'User does not exist';
-	END IF;
+	-- Error trapping for existence of user_name
 	SELECT user_id, secured_password
-	FROM users
-	WHERE users.user_name = user_name;
-	
+    FROM users
+    WHERE users.user_name = user_name;
 END//
 
 CREATE PROCEDURE register(user_name varchar(255), hashed_password varchar(255))
 BEGIN
-	IF(user_name EXISTS (SELECT user_name FROM users)) THEN
-		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Name already exists';
-	END IF;
+	-- Error trapping for existence of user_name
 	INSERT INTO users(user_name, secured_password)
     VALUES(user_name, hashed_password);
-
 END//
 
 -- Schedule-Events
 
 CREATE PROCEDURE new_event(user_id int, event_name varchar(255), start_time time, end_time time, event_date DATE, instance_type enum('Single','Routine'), routine_frequency enum('Daily','Weekly','Monthly'))
 BEGIN
-	IF(user_id NOT EXISTS (SELECT user_id FROM users)) THEN
-		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'User does not exist';
-	END IF;
+	-- Error trapping for existence of user_id, event_name, and event_date
 	INSERT INTO schedule_events(user_id, event_name, start_time, end_time, event_date, instance_type, routine_frequency)
     VALUES(user_id, event_name, start_time, end_time, event_date, instance_type, routine_frequency);
 END//
 
 CREATE PROCEDURE update_event(event_id int, event_name varchar(255), start_time time, end_time time, event_date DATE, instance_type enum('Single','Routine'), routine_frequency enum('Daily','Weekly','Monthly'))
 BEGIN
-	IF(event_id NOT EXISTS (SELECT event_id FROM schedule_events)) THEN
-		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Event does not exist';
-	END IF;
+	-- Error trapping for existence of event_id
 	UPDATE schedule_events
     SET schedule_events.event_name = event_name, schedule_events.start_time = start_time, schedule_events.end_time = end_time, schedule_events.event_date = event_date, schedule_events.instance_type = instance_type, schedule_events.routine_frequency = routine_frequency
     WHERE schedule_events.event_id = event_id;
@@ -255,9 +258,7 @@ END//
 
 CREATE PROCEDURE delete_event(event_id int)
 BEGIN
-	IF(event_id NOT EXISTS (SELECT event_id FROM schedule_events)) THEN
-		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Event does not exist';
-	END IF;
+	-- Error trapping for existence of event_id
 	DELETE FROM schedule_events
     WHERE schedule_events.event_id = event_id;
 END//
@@ -272,31 +273,18 @@ BEGIN
 	-- also get if event missed
 END//
 
-CREATE PROCEDURE get_events_by_date(user_id int, event_date DATE)
-BEGIN
-	-- Add error trapping for user date not found
-	SELECT event_id, event_name, start_time, end_time, instance_type, routine_frequency
-	FROM schedule_events
-	WHERE schedule_events.user_id = user_id AND schedule_events.event_date = event_date;
-	-- also get if event missed
-END//
-
 -- Missed Events
 
 CREATE PROCEDURE new_missed_event(event_id INT, arrival_time DATETIME)
 BEGIN
-	IF(event_id NOT EXISTS (SELECT event_id FROM schedule_events)) THEN
-		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Event does not exist';
-	END IF;
+	-- Error trapping for existence of event_id
 	INSERT INTO missed_events(event_id, arrival_time)
     VALUES(event_id, arrival_time);
 END//
 
 CREATE PROCEDURE update_missed_event(event_id INT, arrival_time DATETIME)
 BEGIN
-	IF(event_id NOT EXISTS (SELECT event_id FROM missed_events)) THEN
-		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Event does not exist';
-	END IF;
+	-- Error trapping for existence of event_id
 	UPDATE missed_events
     SET missed_events.arrival_time = arrival_time
     WHERE missed_events.event_id = event_id;
@@ -304,9 +292,7 @@ END//
 
 CREATE PROCEDURE get_missed_event(event_id INT)
 BEGIN
-	IF(event_id NOT EXISTS (SELECT event_id FROM missed_events)) THEN
-		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Event does not exist';
-	END IF;
+	-- Error trapping for existence of event_id
 	SELECT arrival_time
     FROM missed_events
     WHERE missed_events.event_id = event_id;
@@ -334,15 +320,6 @@ CREATE PROCEDURE get_daily_sleep_log(log_id INT, user_id INT, log_date DATE)
 BEGIN
 	-- Error trapping for existence of log_id, user_id, log_date
 	IF(log_id IS NULL) THEN
-		IF(user_id IS NULL OR log_date IS NULL) THEN
-			SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Log ID or User ID and Log Date must be provided.';
-		END IF;
-		IF(user_id NOT EXISTS (SELECT user_id FROM users)) THEN
-			SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'User does not exist.';
-		END IF;
-		IF(log_date NOT EXISTS (SELECT log_date FROM daily_sleep_logs WHERE user_id = user_id)) THEN
-			SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Log date does not exist for this user.';
-		END IF;
 		SELECT log_id, bed_time, wake_time, latency_mins, awakenings_count, awakening_latency_mins, rating_1_10
 		FROM daily_sleep_logs
 		WHERE daily_sleep_logs.user_id = user_id AND daily_sleep_logs.log_date = log_date;
@@ -372,10 +349,8 @@ END//
 
 CREATE PROCEDURE get_pre_sleep_behavior(log_id INT)
 BEGIN
-	IF(log_id NOT EXISTS (SELECT log_id FROM pre_sleep_behaviors)) THEN
-		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Log does not exist.';
-	END IF;
-	SELECT behavior_id, fatigue_score, alertness_score, caffeine_time, caffeine_mg, melatonin_mg, last_meal_hrs, last_meal_size, exercise_mins, exercise_intensity
+	-- Error trapping for existence of log_id
+	SELECT fatigue_score, alertness_score, caffeine_time, caffeine_mg, melatonin_mg, last_meal_hrs, last_meal_size, exercise_mins, exercise_intensity
     FROM pre_sleep_behaviors
     WHERE pre_sleep_behaviors.log_id = log_id;
 END//
@@ -400,38 +375,10 @@ END//
 CREATE PROCEDURE get_biometric_profiles(user_id INT)
 BEGIN
 	-- Error trapping for existence of user_id
-	SELECT profile_id, age, gender, height_in, weight_lbs
+	SELECT age, gender, height_in, weight_lbs
     FROM biometric_profiles
     WHERE biometric_profiles.user_id = user_id;
 END//
-
--- Algorithm
-
-CREATE PROCEDURE get_sleep_quality_score(log_id INT)
-BEGIN
-END//
-
-CREATE PROCEDURE get_sleep_hours(log_id INT)
-BEGIN
-END//
-
-CREATE PROCEDURE get_caffeine_intake(log_id INT)
-BEGIN
-END//
-
-CREATE PROCEDURE get_physical_activity(log_id INT)
-BEGIN
-END//
-
-CREATE PROCEDURE get_stress_level(log_id INT)
-BEGIN
-END//
-
-CREATE PROCEDURE get_BMI(user_id INT)
-BEGIN
-END//
-
-
 
 -- Triggers
 
@@ -467,24 +414,24 @@ CREATE TRIGGER insert_pre_sleep_behavior_audit
 AFTER INSERT ON pre_sleep_behaviors
 FOR EACH ROW
 BEGIN
-	INSERT INTO pre_sleep_behaviors_audit(pre_sleep_audit_type, behavior_id, new_fatigue_score, new_alertness_score, new_caffeine_mg, new_caffeine_time, new_melatonin_mg, new_last_meal_hrs, new_last_meal_size, new_exercise_mins, new_exercise_intensity)
-	VALUES("Insert", new.behavior_id, new.fatigue_score, new.alertness_score, new.caffeine_mg, new.caffeine_time, new.melatonin_mg, new.last_meal_hrs, new.last_meal_size, new.exercise_mins, new.exercise_intensity);
+	INSERT INTO pre_sleep_behaviors_audit(pre_sleep_audit_type, new_fatigue_score, new_alertness_score, new_caffeine_mg, new_caffeine_time, new_melatonin_mg, new_last_meal_hrs, new_last_meal_size, new_exercise_mins, new_exercise_intensity)
+	VALUES("Insert", new.fatigue_score, new.alertness_score, new.caffeine_mg, new.caffeine_time, new.melatonin_mg, new.last_meal_hrs, new.last_meal_size, new.exercise_mins, new.exercise_intensity);
 END//
 
 CREATE TRIGGER update_pre_sleep_behavior_audit
 AFTER UPDATE ON pre_sleep_behaviors
 FOR EACH ROW
 BEGIN
-	INSERT INTO pre_sleep_behaviors_audit(pre_sleep_audit_type, behavior_id, new_fatigue_score, old_fatigue_score, new_alertness_score, old_alertness_score, new_caffeine_time, old_caffeine_time, new_caffeine_mg, old_caffeine_mg, new_melatonin_mg, old_melatonin_mg, new_last_meal_hrs, old_last_meal_hrs, new_last_meal_size, old_last_meal_size, new_exercise_mins, old_exercise_mins, new_exercise_intensity, old_exercise_intensity)
-	VALUES("Update", old.behavior_id, new.fatigue_score, old.fatigue_score, new.alertness_score, old.alertness_score, new.caffeine_time, old.caffeine_time, new.caffeine_mg, old.caffeine_mg, new.melatonin_mg, old.melatonin_mg, new.last_meal_hrs, old.last_meal_hrs, new.last_meal_size, old.last_meal_size, new.exercise_mins, old.exercise_mins, new.exercise_intensity, old.exercise_intensity);
+	INSERT INTO pre_sleep_behaviors_audit(pre_sleep_audit_type, new_fatigue_score, old_fatigue_score, new_alertness_score, old_alertness_score, new_caffeine_time, old_caffeine_time, new_caffeine_mg, old_caffeine_mg, new_melatonin_mg, old_melatonin_mg, new_last_meal_hrs, old_last_meal_hrs, new_last_meal_size, old_last_meal_size, new_exercise_mins, old_exercise_mins, new_exercise_intensity, old_exercise_intensity)
+	VALUES("Update", new.fatigue_score, old.fatigue_score, new.alertness_score, old.alertness_score, new.caffeine_time, old.caffeine_time, new.caffeine_mg, old.caffeine_mg, new.melatonin_mg, old.melatonin_mg, new.last_meal_hrs, old.last_meal_hrs, new.last_meal_size, old.last_meal_size, new.exercise_mins, old.exercise_mins, new.exercise_intensity, old.exercise_intensity);
 END//
 
 CREATE TRIGGER delete_pre_sleep_behavior_audit
 AFTER DELETE ON pre_sleep_behaviors
 FOR EACH ROW
 BEGIN
-	INSERT INTO pre_sleep_behaviors_audit(pre_sleep_audit_type, behavior_id, old_fatigue_score, old_alertness_score, old_caffiene_time, old_caffeine_mg, old_melatonin_mg, old_last_meal_hrs, old_last_meal_size, old_exercise_mins, old_exercise_intensity)
-	VALUES("Delete", old.behavior_id, old.fatigue_score, old.alertness_score, old.caffeine_time, old.caffeine_mg, old.melatonin_mg, old.last_meal_hrs, old.last_meal_size, old.exercise_mins, old.exercise_intensity);
+	INSERT INTO pre_sleep_behaviors_audit(pre_sleep_audit_type, old_fatigue_score, old_alertness_score, old_caffiene_time, old_caffeine_mg, old_melatonin_mg, old_last_meal_hrs, old_last_meal_size, old_exercise_mins, old_exercise_intensity)
+	VALUES("Delete", old.fatigue_score, old.alertness_score, old.caffeine_time, old.caffeine_mg, old.melatonin_mg, old.last_meal_hrs, old.last_meal_size, old.exercise_mins, old.exercise_intensity);
 END//
 
 -- Schedule Events
